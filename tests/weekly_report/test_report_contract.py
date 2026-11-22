@@ -28,3 +28,26 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(c.gel_progress(**{**kw,'target':None})['status'],'Status unavailable')
         self.assertEqual(c.gel_progress(**{**kw,'revenue_ly':0})['status'],'Status unavailable')
         self.assertEqual(c.gel_progress(**{**kw,'cutoff':dt.date(2026,10,10)})['status'],'Tracking')
+
+    def test_market_target_provenance_matches_verified_sheet_rows(self):
+        import json
+        root=Path(__file__).resolve().parents[2]
+        source=json.loads((root/'tests/weekly_report/fixtures/okr_market_target_source_2026-11-22.json').read_text())
+        targets=json.loads((root/'alert/v2/okr_market_targets.json').read_text())
+        rows={r['row']:r for r in source['rows']}
+        self.assertEqual(targets['source']['spreadsheet_id'], source['spreadsheet_id'])
+        self.assertEqual(targets['source']['sheet_id'], source['sheet_id'])
+        self.assertEqual(targets['source']['verified_on'], source['observed_on'])
+        self.assertEqual(rows[int(targets['source']['kr_cell'][1:])]['label'],targets['source']['kr_text'])
+        for record in targets['markets'].values():
+            for quarter,period in record['periods'].items():
+                self.assertEqual(period['cell'][0], {'Q3':'F','Q4':'G'}[quarter[-2:]])
+                row=rows[int(period['cell'][1:])]
+                self.assertEqual(row['label'],record['source_market'])
+                self.assertEqual(row[quarter[-2:]],period['raw'])
+                self.assertEqual(float(row[quarter[-2:]].strip('%')),period['value'])
+        self.assertEqual(set(targets['markets']),{'france','italy','iberia'})
+        for record in targets['excluded_ownership_targets']:
+            row=rows[int(record['cell'][1:])]
+            self.assertEqual(row['label'], record['source_market'])
+            self.assertEqual(row['Q4'], record['q4_raw'])

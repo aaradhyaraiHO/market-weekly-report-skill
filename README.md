@@ -238,7 +238,7 @@ have elapsed, then `On track` at/above target and `At risk` below it. It uses
 unrounded inputs and records the rule, cutoff and target in the sidecar. Missing
 comparisons/targets are `Status unavailable`. The source-verified allocations in
 `alert/v2/okr_market_targets.json` supply same-market, same-quarter GEL targets
-for Italy, France and Iberia (H2 2026 source read on November 2). Q4 uses +90%,
+for Italy, France and Iberia (H2 2026 source references re-verified November 22). Q4 uses +90%,
 +120% and +200%, respectively; Q3 targets are kept separately. Targets appear
 beside report badges and in alerts, with source-cell/verification provenance in
 the sidecar. UK/Benelux and CSEE/Nordics ownership-group goals, regional goals,

@@ -407,8 +407,8 @@ class MarketOKRBuilderContract(unittest.TestCase):
         self.assertEqual(italy['status'], ':large_green_circle: On track')
         self.assertAlmostEqual(italy['status_attainment_pct'], 95 / 90 * 100)
         self.assertEqual(italy['status_grain'], 'market')
-        self.assertEqual(italy['status_target_cell'], 'G83')
-        self.assertEqual(italy['status_target_verified_on'], '2026-11-02')
+        self.assertEqual(italy['status_target_cell'], 'G82')
+        self.assertEqual(italy['status_target_verified_on'], '2026-11-22')
         text = weekly_alert_v2._okr_line(italy, 'italy')
         self.assertIn('vs +90% YoY target', text)
         # A market can lag its own goal while the company meets its different goal.

@@ -1,0 +1,45 @@
+{
+  "observed_on": "2026-11-22",
+  "spreadsheet_id": "1vRgfr9jnefP7grYKa-zaSkUzCpT7pnah7UCkaZuz5Dg",
+  "sheet_id": 1972760172,
+  "sheet": "H2 2026",
+  "range": "C79:G84",
+  "rows": [
+    {
+      "row": 79,
+      "label": "KR5: Grow revenue from Growth, Emerging & Later buckets by X% YoY (non-POI)",
+      "Q3": "100%",
+      "Q4": "100%"
+    },
+    {
+      "row": 80,
+      "label": "UK & Benelux",
+      "Q3": "40%",
+      "Q4": "50%"
+    },
+    {
+      "row": 81,
+      "label": "France",
+      "Q3": "110%",
+      "Q4": "120%"
+    },
+    {
+      "row": 82,
+      "label": "Italy",
+      "Q3": "70%",
+      "Q4": "90%"
+    },
+    {
+      "row": 83,
+      "label": "CSEE",
+      "Q3": "100%",
+      "Q4": "120%"
+    },
+    {
+      "row": 84,
+      "label": "Iberia",
+      "Q3": "300%",
+      "Q4": "200%"
+    }
+  ]
+}
