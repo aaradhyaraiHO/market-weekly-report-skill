@@ -133,3 +133,11 @@ class SourceVersionTests(unittest.TestCase):
             finally:
                 bigquery.Client.query=original;bigquery.QueryJob.result=result
                 if hasattr(bigquery.Client,'_report_runtime_installed'):delattr(bigquery.Client,'_report_runtime_installed')
+
+    def test_recovery_plan_keeps_the_global_delivery_journal(self):
+        import run_v2_release as r
+        with patch.object(r,'CACHE',r.ROOT/'.cache/weekly_report/recoveries/example/data'):
+            plan=r.build_plan('2026-11-15',Path('/stage'),deploy=True,post_alerts=True,base_notebook=Path('/base'))
+        delivery=next(x for x in plan if x.name=='post-alerts').command
+        self.assertEqual(delivery[delivery.index('--state-dir')+1],str(r.ROOT/'.cache/weekly_report/delivery_state'))
+        self.assertEqual(delivery[delivery.index('--ledger')+1],str(r.ROOT/'alert/posted_ledger.json'))

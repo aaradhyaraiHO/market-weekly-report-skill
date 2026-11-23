@@ -247,7 +247,7 @@ def build_plan(
                     python,
                     str(ROOT / 'alert' / 'v2' / 'safe_delivery.py'),
                     '--bundle', str(bundle), '--ledger', str(ROOT / 'alert' / 'posted_ledger.json'),
-                    '--state-dir', str(CACHE / 'delivery_state'),
+                    '--state-dir', str(ROOT / '.cache' / 'weekly_report' / 'delivery_state'),
                     '--verified-release', str(package / 'live_verification.json'),
                     '--artifact', str(artifact),
                 ),
@@ -425,7 +425,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from safe_delivery import locked
     base = args.base_notebook or Path(os.environ['WEEKLY_BASE_NOTEBOOK'])
     with report_storage.release_guard('weekly:' + args.week, [CACHE, notebook_dir, V2_REPORTS], baseline=base, audit=True):
-        with locked(CACHE / 'v2_release.lock'):
+        with locked(ROOT / '.cache' / 'weekly_report' / 'v2_release.lock'):
             receipt = execute(plan, args.week, notebook_dir)
     print(f"Weekly V2 package {json.loads(receipt.read_text())['status']}: {receipt}")
     return 0

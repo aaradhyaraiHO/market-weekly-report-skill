@@ -48,7 +48,9 @@ python3 scripts/weekly_report/run_v2_release.py --week 2026-11-15 \
 
 The workspace must be an absolute nonsymlink path under the canonical recovery
 root. Its `data/` and `reports/` contain new outputs, package, query journal and
-receipt. Prior published snapshots/correction evidence and existing Slack
+receipt. The delivery journal/ledger and both writer/release locks keep their
+original shared locations; isolation never creates a separate duplicate ledger.
+Prior published snapshots/correction evidence and existing Slack
 context remain read-only inputs from their original paths. The complete current
 production notebook remains the preservation seed. No failed snapshot, rendered
 report, goals file, journal or checkpoint is overwritten. Topline equality alone
@@ -64,7 +66,7 @@ those gates or overwrite historical reports, Mini Audit state or protected data.
 
 Evidence is under `.cache/report_readiness/release_2026-11-23/`:
 
-- 590 weekly tests and the baseline gate; 127 monthly regressions.
+- 591 weekly tests and the baseline gate; 127 monthly regressions.
 - All 62 recorded unique query shapes inspected; 22 CES shapes pass real pinned
   BQ dry runs, largest estimate 11.85 GiB, below the unchanged 80 GiB cap.
 - Independent current/pinned value comparison for 172 market/week groups: source
