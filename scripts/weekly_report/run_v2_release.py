@@ -9,13 +9,15 @@ explicit flags.
 
 from __future__ import annotations
 
+from report_paths import cache_dir, reports_dir
+
 import argparse
 import json
 import os
 import subprocess
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -23,8 +25,8 @@ from typing import Any, Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts" / "weekly_report"
-CACHE = ROOT / ".cache" / "weekly_report"
-V2_REPORTS = ROOT / "thoughts" / "shared" / "weekly-report-v2"
+CACHE = cache_dir()
+V2_REPORTS = reports_dir()
 
 sys.path.insert(0, str(SCRIPTS))
 import config  # noqa: E402
@@ -99,6 +101,8 @@ def build_plan(
         Step('dependency-readiness', (python, str(SCRIPTS/'report_readiness.py'),
             '--month', (date.fromisoformat(week) + timedelta(days=6)).strftime('%Y-%m'),
             '--out', str(package/'dependency_readiness.json')), str(ROOT)),
+        Step('source-version-preflight', (python, str(SCRIPTS/'report_source.py'),
+            '--out', str(package/'source_epoch.json')), str(ROOT)),
         Step('source-anomaly-preflight', (python, str(SCRIPTS / 'source_guard.py'),
              '--week', week, '--out', str(package / 'source_preflight.json')), str(ROOT)),
         Step('seed-notebook', (python, integrity, 'seed', '--base', str(base_notebook),
@@ -251,7 +255,12 @@ def build_plan(
                 external_write=True,
             )
         )
-    return steps
+    pinned = {'source-anomaly-preflight', 'build-markets', 'build-headout',
+              'build-market-okrs', 'combined-v2-gate', 'build-shared-market-report',
+              'source-reconciliation', 'alerts-dry-run', 'stage-notebook', 'pre-deploy-source-reconciliation'}
+    return [replace(step, env={**(step.env or {}),
+                'REPORT_CES_CONTEXT': str(package/'source_epoch.json')})
+            if step.name in pinned else step for step in steps]
 
 
 def git_metadata() -> dict[str, Any]:
@@ -278,6 +287,8 @@ def execute(plan: Sequence[Step], week: str, notebook_dir: Path) -> Path:
     completed_week(week)
     package_dir = CACHE / f"v2_package_{week}"
     receipt_path = CACHE / f"v2_run_{week}.json"
+    if receipt_path.exists() or (notebook_dir.exists() and any(notebook_dir.iterdir())):
+        raise ValueError('Existing release attempt retained; resume its receipt or select a new isolated workspace')
     notebook_dir.mkdir(parents=True, exist_ok=True)
     package_dir.mkdir(parents=True, exist_ok=True)
 
@@ -291,6 +302,8 @@ def execute(plan: Sequence[Step], week: str, notebook_dir: Path) -> Path:
         "notebook_dir": str(notebook_dir),
         "git": git_metadata(),
         "runtime_sources": runtime_sources,
+        "ces_source_context": str(package_dir/'source_epoch.json'),
+        "isolated_workspace": os.environ.get('REPORT_WORKSPACE'),
         # Keep unexecuted commands available when browser verification pauses.
         # This is a plan, not evidence that any step has passed.
         "planned_steps": [step.public() for step in plan],

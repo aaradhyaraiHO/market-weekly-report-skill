@@ -15,6 +15,8 @@ Usage:
 """
 from __future__ import annotations
 
+from report_paths import cache_dir, context_file, history_dir
+
 import argparse
 import datetime as dt
 import json
@@ -33,7 +35,7 @@ import flows
 import shapley
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OUT_DIR = REPO_ROOT / ".cache" / "weekly_report"
+OUT_DIR = cache_dir()
 
 
 # --------------------------------------------------------------------------- #
@@ -1249,7 +1251,7 @@ def build_market(market_slug: str, w0_start: dt.date, *, with_availability=True,
     # Slack digest (S3 agent step) — read a sidecar if the skill wrote one for this
     # market+week, so the Market Review tab shows the "signal beyond the data" cards.
     # Sidecar: .cache/weekly_report/slack_context_{slug}_{week}.json (list of cards).
-    sc = OUT_DIR / f"slack_context_{market_slug}_{config.iso(w0_start)}.json"
+    sc = context_file(OUT_DIR / f"slack_context_{market_slug}_{config.iso(w0_start)}.json")
     snapshot_finalize.load_review_context(snapshot, sc, success_suffix=f" from {sc.name}")
     return snapshot
 
@@ -1260,7 +1262,7 @@ def build_market(market_slug: str, w0_start: dt.date, *, with_availability=True,
 def _build_followup(market_slug, prior_week, current_bucket1, names, biz, w0_start, wm1_start):
     from snapshot_versions import load_prior, CorrectionEvidenceError
     try:
-        prior = load_prior(OUT_DIR, market_slug, config.iso(prior_week))
+        prior = load_prior(history_dir(OUT_DIR), market_slug, config.iso(prior_week))
     except CorrectionEvidenceError:
         raise
     except Exception:

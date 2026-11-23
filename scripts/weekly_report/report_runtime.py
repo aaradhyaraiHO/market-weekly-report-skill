@@ -107,9 +107,15 @@ def install():
     original_result = bigquery.QueryJob.result
     def query(self, query, job_config=None, *args, **kwargs):
         if args: raise ValueError('Use named BigQuery query arguments in report runtime')
+        from report_source import pin_sql
+        pinned_query = pin_sql(query)
+        cfg = cap_config(job_config or self.default_query_job_config)
+        if pinned_query != query:
+            # No producer/preflight query-result cache substitutes for a fresh read.
+            cfg.use_query_cache = False
         harden_http(self)
         kwargs['timeout'] = bounded_timeout(kwargs.get('timeout'))
-        return submit(self, query, cap_config(job_config or self.default_query_job_config), original_query, kwargs)
+        return submit(self, pinned_query, cfg, original_query, kwargs)
     def result(self, *args, **kwargs):
         if args: return original_result(self, *args, **kwargs)
         supplied=kwargs.get('timeout')

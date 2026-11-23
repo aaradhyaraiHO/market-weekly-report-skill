@@ -14,6 +14,8 @@ Usage:
 """
 from __future__ import annotations
 
+from report_paths import cache_dir, context_file
+
 import argparse
 import datetime as dt
 import json
@@ -44,7 +46,7 @@ from build_snapshot import (
     _weekly_metrics,
 )
 
-CACHE = HERE.parent.parent / ".cache" / "weekly_report"
+CACHE = cache_dir()
 
 
 def _json_safe(obj):
@@ -707,7 +709,7 @@ def build_global(week: str, *, evaluation_date=None) -> dict:
                             r["market"] = ce.get("metadata", {}).get("market")
 
     # Slack digest sidecar (if a prior agent step wrote one)
-    sc = CACHE / f"slack_context_headout_{config.iso(w0_start)}.json"
+    sc = context_file(CACHE / f"slack_context_headout_{config.iso(w0_start)}.json")
     snapshot_finalize.load_review_context(snapshot, sc)
 
     return _json_safe(snapshot)

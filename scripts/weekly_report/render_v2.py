@@ -2,6 +2,8 @@
 """Render the isolated Weekly Report V2 Market Headlines preview."""
 from __future__ import annotations
 
+from report_paths import reports_dir
+
 import argparse
 import glob as globmod
 import json
@@ -15,7 +17,7 @@ from notebook_tools import render_tools_nav
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "template", "report_v2_template.html")
 REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-OUT_DIR = os.path.join(REPO_ROOT, "thoughts", "shared", "weekly-report-v2")
+OUT_DIR = str(reports_dir())
 
 
 def _json_safe(value):

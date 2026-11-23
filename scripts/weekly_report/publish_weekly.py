@@ -19,6 +19,8 @@ Local preview:                    open market-notebook-v2/weekly.html
 """
 from __future__ import annotations
 
+from report_paths import cache_dir, reports_dir
+
 import argparse
 import datetime as dt
 import json
@@ -32,9 +34,9 @@ from notebook_tools import render_tools_nav
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
-CACHE_DIR = REPO_ROOT / ".cache" / "weekly_report"
+CACHE_DIR = cache_dir()
 REPORT_DIR_V1 = REPO_ROOT / "thoughts" / "shared" / "weekly-report-v1"
-REPORT_DIR_V2 = REPO_ROOT / "thoughts" / "shared" / "weekly-report-v2"
+REPORT_DIR_V2 = reports_dir()
 # Compatibility alias for existing callers/tests. V1 remains the safe default.
 REPORT_DIR = REPORT_DIR_V1
 from report_storage import copy_independent

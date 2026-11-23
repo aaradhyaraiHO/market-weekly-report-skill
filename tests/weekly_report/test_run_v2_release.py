@@ -39,6 +39,7 @@ class RunV2ReleaseTests(unittest.TestCase):
             [
                 "baseline",
                 "dependency-readiness",
+                "source-version-preflight",
                 "source-anomaly-preflight",
                 "seed-notebook",
                 "build-markets",
@@ -70,7 +71,8 @@ class RunV2ReleaseTests(unittest.TestCase):
         plan = release.build_plan(self.week, self.notebook)
         stage = next(step for step in plan if step.name == "stage-notebook")
         self.assertIn("--skip-perf-sheet", stage.command)
-        self.assertEqual(stage.env, {"MMR_NOTEBOOK_DIR": str(self.notebook)})
+        self.assertEqual(stage.env, {"MMR_NOTEBOOK_DIR": str(self.notebook),
+            "REPORT_CES_CONTEXT": str(release.CACHE / f'v2_package_{self.week}' / 'source_epoch.json')})
 
     def test_shared_market_report_is_staged_to_current_and_dated_routes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

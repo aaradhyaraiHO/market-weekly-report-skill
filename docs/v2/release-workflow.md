@@ -38,7 +38,11 @@ Implementation and local tests are not a supervised live-run pass.
    Attached monthly forecasts must match the warehouse's full-month predicted
    revenue, the same authority as Revenue Goals, rather than weekly extrapolation.
    Preserve failed receipts and notify; do not clamp suspect values or bypass a
-   gate. See `source-correction-2026-11-10.md` for thresholds and the separate
+   gate. New weekly attempts capture one immutable CES source timestamp before
+   generation; independent source checks read that same version with fresh BQ
+   jobs. Existing attempts are never overwritten. See
+   [source-version-recovery-2026-11-23.md](source-version-recovery-2026-11-23.md)
+   for cutoff scope and isolated recovery boundaries. See `source-correction-2026-11-10.md` for thresholds and the separate
    in-place correction procedure for an already-sent edition.
    The pipeline uses Application Default Credentials (ADC), not just the browser
    login. For the Drive-backed target table, renew with

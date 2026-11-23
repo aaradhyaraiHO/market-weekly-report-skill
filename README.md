@@ -155,7 +155,10 @@ runs the V1 baseline and V2 parity gates, stages a self-contained notebook, and
 dry-runs every market alert:
 
 Normal V2 releases build snapshots without legacy HTML, then render V2 once
-after enrichment. `--renderer both` above is an explicit compatibility tool,
+after enrichment. Each canonical attempt pins a read-only CES source timestamp
+so a mid-build refresh cannot split its economics. See
+[consistent-source recovery](docs/v2/source-version-recovery-2026-11-23.md).
+`--renderer both` above is an explicit compatibility tool,
 not the recurring release path. Storage safety and measured lifecycle:
 [Storage reliability](docs/v2/storage-reliability.md).
 

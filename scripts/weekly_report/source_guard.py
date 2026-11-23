@@ -130,6 +130,8 @@ def read_month_forecasts(month):
 
 
 def check(week, snapshots=(), goals=None):
+    from report_source import context
+    pinned = context()
     rows = read_daily(week)
     failures = anomalies(rows)
     if not rows:
@@ -139,6 +141,9 @@ def check(week, snapshots=(), goals=None):
     # Do not try to sum them (or run more enrichment queries) after a source gate fails.
     for path in snapshots if not failures else ():
         snapshot = json.loads(Path(path).read_text())
+        if pinned and snapshot['meta'].get('ces_source_as_of') != pinned['as_of']:
+            failures.append(f'{path}: snapshot CES source timestamp differs from release context')
+            continue
         if snapshot['meta']['week_start'] != week:
             failures.append(f'{path}: wrong snapshot week'); continue
         issues, facts = reconcile(snapshot, rows)
@@ -162,6 +167,7 @@ def check(week, snapshots=(), goals=None):
                         or not close(goal.get('forecast_revenue'),sum(r['revenue'] for r in source))):
                     failures.append(f'{slug}: monthly forecast differs from fresh Goals-authority source')
     return {'schema':'weekly-source-release-guard/v1', 'week':week,
+            'ces_source_as_of':pinned['as_of'] if pinned else None,
             'checked_at':dt.datetime.now(dt.timezone.utc).isoformat(),
             'status':'failed' if failures else 'passed', 'failures':failures,
             'source_daily_rows':len(rows), 'reconciliation':evidence,
