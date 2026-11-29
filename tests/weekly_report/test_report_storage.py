@@ -19,6 +19,9 @@ class StorageTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
+        state_patch = patch.object(storage, 'STATE', self.root / 'shared-state')
+        state_patch.start()
+        self.addCleanup(state_patch.stop)
 
     def test_capacity_boundary_and_no_emergency_pruning(self):
         with patch.object(storage.shutil, 'disk_usage') as disk:
@@ -137,6 +140,145 @@ class StorageTests(unittest.TestCase):
                 self.assertEqual(step.command[step.command.index('--renderer') + 1], 'snapshots')
         self.assertEqual(sum(s.name == 'combined-v2-gate' for s in plan), 1)
         self.assertEqual(plan[0].name, 'baseline')
+
+    def test_shared_derivative_skips_identical_write_and_keeps_independent_inode(self):
+        index = self.root / 'index'
+        first, retry = self.root / 'one.html', self.root / 'retry.html'
+        payload = '<html>same report and Mini Audit bytes</html>'
+        self.assertEqual(storage.write_text_shared(first, payload, index_dir=index), 'written')
+        original = first.stat()
+        self.assertEqual(storage.write_text_shared(first, payload, index_dir=index), 'unchanged')
+        self.assertEqual((first.stat().st_ino, first.stat().st_mtime_ns),
+                         (original.st_ino, original.st_mtime_ns))
+        method = storage.write_text_shared(retry, payload, index_dir=index)
+        self.assertIn(method, ('clone', 'copy'))
+        self.assertNotEqual(first.stat().st_ino, retry.stat().st_ino)
+        retry.write_text('changed independently')
+        self.assertEqual(first.read_text(), payload)
+        self.assertEqual(sum(p.stat().st_size for p in index.iterdir()) < 2048, True)
+
+    def test_shared_derivative_rejects_immutable_changes_and_symlinks(self):
+        path = self.root / 'archive.html'
+        index = self.root / 'index'
+        storage.write_text_shared(path, 'historical', immutable=True, index_dir=index)
+        with self.assertRaisesRegex(ValueError, 'Immutable'):
+            storage.write_text_shared(path, 'different', immutable=True, index_dir=index)
+        self.assertEqual(path.read_text(), 'historical')
+        link = self.root / 'link.html'
+        link.symlink_to(path)
+        with self.assertRaises(ValueError):
+            storage.write_text_shared(link, 'historical', index_dir=index)
+
+    def test_shared_derivative_stale_keeper_and_full_copy_fallback(self):
+        index = self.root / 'index'
+        first, retry, third = (self.root / n for n in ('one.html', 'two.html', 'three.html'))
+        storage.write_text_shared(first, 'payload', index_dir=index)
+        first.write_text('stale')
+        self.assertEqual(storage.write_text_shared(retry, 'payload', index_dir=index), 'written')
+        with patch.object(storage, '_clone', return_value=False):
+            self.assertEqual(storage.write_text_shared(third, 'payload', index_dir=index), 'copy')
+        self.assertEqual(third.read_text(), 'payload')
+        self.assertEqual(first.read_text(), 'stale')
+
+    def test_retired_keeper_is_only_a_hint_and_cannot_block_new_output(self):
+        index = self.root / 'index'
+        source = self.root / 'old' / 'report.html'
+        storage.write_text_shared(source, 'payload', index_dir=index)
+        (source.parent / storage.RETIRED).write_text('{}')
+        target = self.root / 'new' / 'report.html'
+        self.assertEqual(storage.write_text_shared(target, 'payload', index_dir=index), 'written')
+        self.assertEqual(source.read_text(), target.read_text())
+
+    def test_shared_derivative_changed_keeper_cannot_replace_existing_output(self):
+        index = self.root / 'index'
+        source, target = self.root / 'one.html', self.root / 'two.html'
+        storage.write_text_shared(source, 'desired', index_dir=index)
+        target.write_text('previous')
+        def changed_keeper(source, temp):
+            temp.write_text('changed while cloning')
+            return 'clone'
+        with patch.object(storage, 'copy_independent', side_effect=changed_keeper):
+            with self.assertRaisesRegex(ValueError, 'changed during reuse'):
+                storage.write_text_shared(target, 'desired', index_dir=index)
+        self.assertEqual(target.read_text(), 'previous')
+        self.assertFalse(list(self.root.glob('.storage-derivative-*')))
+
+    def test_sequential_forecast_catches_monthly_after_weekly_and_no_reclaim_credit(self):
+        g = storage.GIB
+        result = storage.capacity_forecast(55*g, 7*g, [
+            {'cadence': 'weekly', 'baseline_growth_bytes': .5*g, 'retained_growth_bytes': 2*g},
+            {'cadence': 'monthly', 'baseline_growth_bytes': .5*g, 'retained_growth_bytes': 1.5*g}])
+        self.assertTrue(result['stages'][0]['scenario_capacity_pass'])
+        self.assertFalse(result['stages'][1]['scenario_capacity_pass'])
+        self.assertFalse(result['scenario_capacity_pass'])
+        self.assertEqual(result['reclaim_credited_bytes'], 0)
+        self.assertFalse(result['release_authorized'])
+        self.assertEqual(result['stages'][1]['required_bytes'], 54*g)
+
+    def test_capacity_observation_does_not_hide_original_release_failure(self):
+        baseline = self.root / 'base'
+        baseline.mkdir()
+        with patch.object(storage, '_atomic_bytes', side_effect=OSError('receipt disk failure')):
+            with self.assertRaisesRegex(RuntimeError, 'original failure'):
+                with storage.release_guard('fixture', [self.root], baseline=baseline,
+                                           lock_path=self.root / 'lock'):
+                    raise RuntimeError('original failure')
+
+    def test_capacity_without_model_is_unknown_and_failure_still_records_exit(self):
+        with self.assertRaises(RuntimeError):
+            with storage.release_guard('fixture', [self.root], lock_path=self.root / 'lock'):
+                raise RuntimeError('interrupted')
+        reports = [json.loads(p.read_text()) for p in (storage.STATE / 'capacity').glob('*.json')]
+        self.assertEqual({r['phase'] for r in reports}, {'start', 'exit'})
+        self.assertTrue(all(r['forecast_status'] == 'unknown' for r in reports))
+
+    def test_capacity_rejects_invalid_estimates_and_changed_evidence(self):
+        for value in (-1, float('nan'), float('inf')):
+            with self.assertRaises(ValueError):
+                storage.capacity_forecast(value, 0, [])
+        evidence = self.root / 'model-evidence.json'
+        evidence.write_text('{}')
+        storage.STATE.mkdir()
+        (storage.STATE / 'capacity-scenario.json').write_text(json.dumps({
+            'schema': 'report-capacity-planning-model/v1', 'review_before': storage.time.time()+86400, 'evidence': [
+                {'path': str(evidence), 'sha256': 'wrong'}], 'stages': []}))
+        baseline = self.root / 'base'; baseline.mkdir()
+        result = storage.record_capacity_observation('fixture', [self.root], baseline=baseline, phase='test')
+        self.assertEqual(result['forecast_status'], 'unknown')
+
+    def test_capacity_model_expiry_cannot_be_reported_as_pass(self):
+        evidence = self.root / 'evidence.json'; evidence.write_text('{}')
+        storage.STATE.mkdir()
+        (storage.STATE / 'capacity-scenario.json').write_text(json.dumps({
+            'schema': 'report-capacity-planning-model/v1', 'review_before': 1,
+            'evidence': [{'path': str(evidence), 'sha256': storage.sha256(evidence)}],
+            'stages': [{'cadence': 'monthly', 'baseline_growth_bytes': 0, 'retained_growth_bytes': 0}]}))
+        base = self.root / 'base'; base.mkdir()
+        result = storage.record_capacity_observation('fixture', [self.root], baseline=base, phase='test')
+        self.assertEqual(result['forecast_status'], 'unknown')
+        self.assertIn('expired', result['error'])
+
+    def test_capacity_notification_is_deduplicated_without_claiming_delivery(self):
+        with patch.dict(os.environ, {'REPORT_DISABLE_NOTIFICATIONS': '0'}), \
+             patch.object(storage.shutil, 'which', return_value='/usr/bin/osascript'), \
+             patch.object(subprocess, 'run') as run:
+            run.return_value.returncode = 0
+            first = storage.notify_capacity_warning(storage.STATE)
+            second = storage.notify_capacity_warning(storage.STATE)
+        self.assertTrue(first['attempted'])
+        self.assertFalse(first['delivery_confirmed'])
+        self.assertFalse(second['attempted'])
+        run.assert_called_once()
+
+    def test_capacity_notification_failure_is_recorded_and_can_retry(self):
+        with patch.dict(os.environ, {'REPORT_DISABLE_NOTIFICATIONS': '0'}), \
+             patch.object(storage.shutil, 'which', return_value='/usr/bin/osascript'), \
+             patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('osascript', 5)):
+            result = storage.notify_capacity_warning(storage.STATE)
+        self.assertTrue(result['attempted'])
+        self.assertEqual(result['error'], 'TimeoutExpired')
+        self.assertFalse(result['delivery_confirmed'])
+        self.assertFalse(list((storage.STATE / 'capacity').glob('notification-*.json')))
 
 
 if __name__ == '__main__':

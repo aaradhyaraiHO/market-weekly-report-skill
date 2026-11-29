@@ -19,8 +19,8 @@ class MiniAuditPackagingTests(unittest.TestCase):
         with gzip.open(fixture, "rt") as source:
             shell = render_v2.render([json.load(source)])
         with tempfile.TemporaryDirectory() as directory:
-            stage = Path(directory) / "stage"
-            baseline = Path(directory) / "baseline"
+            stage = Path(directory).resolve() / "stage"
+            baseline = Path(directory).resolve() / "baseline"
             stage.mkdir()
             baseline.mkdir()
             (stage / "index.html").write_text("existing notebook home")

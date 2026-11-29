@@ -113,3 +113,14 @@ checks; do not label a frozen rehearsal as those passes.
   from these infrastructure changes.
 - Sunday monitoring/new cloud scheduling and an always-on worker were not
   enabled. Existing recurring entrypoints execute the committed safeguards.
+
+## November 29 storage follow-up
+
+The shared byte-preserving HTML writer and cross-cadence capacity observations
+are documented in [shared-storage-followup-2026-11-29.md](shared-storage-followup-2026-11-29.md).
+Both cadences must inspect the capacity observation at exit and recheck real
+free space before the next cadence. A scenario warning is actionable planning
+evidence, not a substitute for the unchanged current-run disk gate. Refresh the
+evidence-hashed planning model after measuring actual run growth and before its
+expiry; never report missing/expired evidence as a pass. The old ~27 GiB cleanup
+policy remains disabled. Automatic retention/cold history is not complete.

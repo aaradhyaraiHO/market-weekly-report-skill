@@ -39,7 +39,7 @@ REPORT_DIR_V1 = REPO_ROOT / "thoughts" / "shared" / "weekly-report-v1"
 REPORT_DIR_V2 = reports_dir()
 # Compatibility alias for existing callers/tests. V1 remains the safe default.
 REPORT_DIR = REPORT_DIR_V1
-from report_storage import copy_independent
+from report_storage import copy_independent, write_text_shared
 N_COLS = 6
 
 
@@ -451,7 +451,7 @@ def main(argv=None):
                    | {s["week"] for s in state.get("headout", {}).get("series", [])})[-args.cols:]
     state["edition"] = {"week": args.week, "cols": weeks}
     (deploy / "weekly_state.json").write_text(json.dumps(state, indent=2, ensure_ascii=False))
-    (deploy / "weekly.html").write_text(render_matrix(state, args.week, weeks, deploy))
+    write_text_shared(deploy / "weekly.html", render_matrix(state, args.week, weeks, deploy))
     print(f"\n  wrote {deploy/'weekly.html'} + weekly_state.json ({n} market(s), {len(weeks)} cols)")
     if staged_proxies:
         print(f"  wrote {staged_proxies[0]} (isolated review proxy)")

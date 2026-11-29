@@ -13,6 +13,7 @@ import os
 import render as render_v1
 from headline_v2 import build_headline_payload
 from notebook_tools import render_tools_nav
+from report_storage import write_text_shared
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "template", "report_v2_template.html")
@@ -137,20 +138,19 @@ def main():
     markets = render_v1.load_markets(paths)
     output = args.out or out_path(markets)
     os.makedirs(os.path.dirname(output), exist_ok=True)
-    with open(output, "w") as handle:
-        if bool(args.group_slug) != bool(args.group_name):
-            parser.error("--group-slug and --group-name must be supplied together")
-        report_group = (
-            {"slug": args.group_slug, "name": args.group_name}
-            if args.group_slug else None
-        )
-        handle.write(render(
-            markets,
-            goals=load_goals(args.goals),
-            ce_dimensions=load_ce_dimensions(args.ce_dimensions),
-            okr_results=load_okr_results(args.okr_results),
-            report_group=report_group,
-        ))
+    if bool(args.group_slug) != bool(args.group_name):
+        parser.error("--group-slug and --group-name must be supplied together")
+    report_group = (
+        {"slug": args.group_slug, "name": args.group_name}
+        if args.group_slug else None
+    )
+    write_text_shared(output, render(
+        markets,
+        goals=load_goals(args.goals),
+        ce_dimensions=load_ce_dimensions(args.ce_dimensions),
+        okr_results=load_okr_results(args.okr_results),
+        report_group=report_group,
+    ))
     print(f"wrote: {output}")
 
 

@@ -17,6 +17,7 @@ import build_v2_goals
 import headline_v2
 import render as render_v1
 import render_v2
+from report_storage import write_text_shared
 
 
 def _number(value):
@@ -235,7 +236,7 @@ def release(snapshot_paths, output_dir, goals_path=None, fetch_goals=True, okr_r
         goals = {slug: goal} if goal is not None else {}
         view = headline_v2.build_headline_view(market, goal)
         output = output_dir / f"report_{slug}_{week}.html"
-        output.write_text(render_v2.render([market], goals=goals, okr_results=supplied_okrs))
+        write_text_shared(output, render_v2.render([market], goals=goals, okr_results=supplied_okrs))
         record = verify_market(market, view, goal_error)
         record["artifact"] = str(output)
         records.append(record)

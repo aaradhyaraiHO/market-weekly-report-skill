@@ -15,6 +15,7 @@ sys.path.insert(0, str(REPORT_DIR))
 
 import headline_v2  # noqa: E402
 import release_v2  # noqa: E402
+import report_storage  # noqa: E402
 
 
 FIXTURE = ROOT / "tests" / "weekly_report" / "fixtures" / "snapshot_north_america_2026-08-02.json"
@@ -90,6 +91,23 @@ class V2ReleaseGateContract(unittest.TestCase):
                 "target fetch disabled" in warning
                 for warning in manifest["markets"][0]["warnings"]
             ))
+
+    def test_retry_reuses_same_html_without_changing_report_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            with mock.patch.object(report_storage, 'STATE', root / 'storage'):
+                first = release_v2.release([FIXTURE], root / 'first', fetch_goals=False)
+                page = Path(first['artifacts'][0])
+                original = page.read_bytes()
+                identity = (page.stat().st_ino, page.stat().st_mtime_ns)
+                release_v2.release([FIXTURE], root / 'first', fetch_goals=False)
+                self.assertEqual((page.stat().st_ino, page.stat().st_mtime_ns), identity)
+                retry = release_v2.release([FIXTURE], root / 'retry', fetch_goals=False)
+                copied = Path(retry['artifacts'][0])
+                self.assertEqual(copied.read_bytes(), original)
+                self.assertNotEqual(copied.stat().st_ino, page.stat().st_ino)
+                copied.write_text('independent staging edit')
+                self.assertEqual(page.read_bytes(), original)
 
     @mock.patch.object(release_v2.build_v2_goals, "build_market_goal")
     def test_release_fetches_goals_by_default(self, build_goal):

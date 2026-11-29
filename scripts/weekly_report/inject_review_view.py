@@ -172,7 +172,8 @@ def remove_review(path: Path) -> bool:
     html = html.replace(SWITCH_ADD, SWITCH_ANCHOR)
     html = html.replace(CE_REVIEW_CONTROL, "")
     html = html.replace(CE_REVIEW_WIRE, CE_REVIEW_WIRE_ANCHOR)
-    path.write_text(html)
+    from report_storage import write_text_shared
+    write_text_shared(path, html)
     print(f"  - {path.name}: Review excluded from Headout/global")
     return True
 
@@ -235,7 +236,8 @@ def inject(path: Path, deploy: Path) -> bool:
         return False
     html = html.replace(BOOT_ANCHOR, "      actionPrevPull();\n\n" + boot + "\n    })();", 1)
 
-    path.write_text(html)
+    from report_storage import write_text_shared
+    write_text_shared(path, html)
     print(f"  ✓ {path.name}: Review tab injected ({path.stat().st_size // 1024} KB)")
     return True
 
