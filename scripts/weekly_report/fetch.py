@@ -373,7 +373,21 @@ def ce_weekly_ads(market: str | None, start: dt.date, end: dt.date) -> pd.DataFr
         campaign_target_combined_entity_id                        AS combined_entity_id,
         DATE_TRUNC(report_date, WEEK(SUNDAY))                     AS week,
         SUM(sum_spend)                                            AS spend,
-        SUM(sum_coupon_and_wallet_credits)                       AS coupon_wallet,
+        SUM(COALESCE(sum_coupon_and_wallet_credits, 0))          AS coupon_wallet,
+        SUM(COALESCE(sum_contribution_margin_one_predicted, 0)) AS cm1_predicted,
+        -- Omni SUM ignores absent CM for campaigns with no conversions/CM.
+        -- A missing prediction where conversions or CM exist is a source gap.
+        -- Omni marketing_cost explicitly treats NULL coupon costs as zero.
+        COUNTIF((sum_contribution_margin_one_predicted IS NULL
+                 AND (COALESCE(count_conversions_online,0) != 0
+                      OR COALESCE(count_conversions_offline_contribution_margin,0) != 0
+                      OR COALESCE(sum_conversion_value_offline_contribution_margin,0) != 0
+                      OR COALESCE(sum_conversion_value_calculated_contribution_margin,0) != 0))
+                OR IS_NAN(sum_contribution_margin_one_predicted)
+                OR IS_INF(sum_contribution_margin_one_predicted)
+                OR sum_spend IS NULL OR IS_NAN(sum_spend) OR IS_INF(sum_spend)
+                OR IS_NAN(sum_coupon_and_wallet_credits) OR IS_INF(sum_coupon_and_wallet_credits)) AS predicted_missing_rows,
+        SUM(IF(ad_platform = 'Google Ads', COALESCE(sum_contribution_margin_one_predicted,0), 0)) AS cm1_predicted_g,
         -- CM1: offline contribution margin post-Sep-2025, calculated fallback pre-Sep
         SUM(CASE
             WHEN report_date >= '2025-09-01'
@@ -395,7 +409,7 @@ def ce_weekly_ads(market: str | None, start: dt.date, end: dt.date) -> pd.DataFr
         -- Feeds the Losing Money + Fluctuations 'weekly_google' money columns; the rest of the
         -- report keeps the Google+Bing rollup above. (SEARCH filter already applied in WHERE.)
         SUM(IF(ad_platform = 'Google Ads', sum_spend, 0))       AS spend_g,
-        SUM(IF(ad_platform = 'Google Ads', sum_coupon_and_wallet_credits, 0)) AS coupon_wallet_g,
+        SUM(IF(ad_platform = 'Google Ads', COALESCE(sum_coupon_and_wallet_credits,0), 0)) AS coupon_wallet_g,
         SUM(IF(ad_platform = 'Google Ads', CASE
             WHEN report_date >= '2025-09-01'
                  AND sum_conversion_value_offline_contribution_margin > 0
@@ -432,6 +446,12 @@ def ce_weekly_ads(market: str | None, start: dt.date, end: dt.date) -> pd.DataFr
     if market:
         params["market"] = market
     frame = query_df(sql, "ce_weekly_ads", params)
+    # Prediction is required for new weekly builds; partial SUMs must not pass.
+    if not frame.empty and (not {'predicted_missing_rows','cm1_predicted','cm1_predicted_g'} <= set(frame.columns) or
+                            frame['predicted_missing_rows'].isna().any() or
+                            frame['predicted_missing_rows'].gt(0).any() or
+                            frame[['cm1_predicted','cm1_predicted_g']].isna().any().any()):
+        raise ValueError('Incomplete predicted Paid ROI operands; do not publish')
     # Flag incomplete evidence without changing query values or core metrics.
     from paid_platforms import SOURCE_FIELDS, GOOGLE_SOURCE_FIELDS
     import logging

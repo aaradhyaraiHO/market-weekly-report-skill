@@ -220,7 +220,7 @@ def alert_1_kpi_blocks(headline: dict, kpis: dict) -> list[dict]:
     ]
     paid_rows = [
         ["KPI", "Actual", "vs LW", "vs same week LY"],
-        ["Paid ROI", _metric_actual(paid_roi, "pct2"), _metric_wow(paid_roi), _metric_yoy(paid_roi)],
+        [("Paid ROI (Predicted)" if (paid_roi or {}).get("basis") else "Paid ROI"), _metric_actual(paid_roi, "pct2"), _metric_wow(paid_roi), _metric_yoy(paid_roi)],
         ["Paid clicks", _metric_actual(paid_clicks, "count"), _metric_wow(paid_clicks), _metric_yoy(paid_clicks)],
         ["Paid CVR", _metric_actual(paid_cvr, "pct2"), _metric_wow(paid_cvr), _metric_yoy(paid_cvr)],
     ]
@@ -236,8 +236,10 @@ def alert_1_kpi_blocks(headline: dict, kpis: dict) -> list[dict]:
             "elements": [{
                 "type": "mrkdwn",
                 "text": (
-                    "_Paid ROI LY uses the report's calculated-CM fallback before "
-                    "Sep 2025, where applicable._"
+                    ("_Paid ROI uses warehouse predicted CM1 / (Search ad spend + coupon/wallet costs). "
+                     "Older dates use mature reported CM1. Paid CVR and decision buckets retain reported inputs._"
+                     if (paid_roi or {}).get("basis") else
+                     "_Paid ROI LY uses the report's calculated-CM fallback before Sep 2025, where applicable._")
                 ),
             }],
         },

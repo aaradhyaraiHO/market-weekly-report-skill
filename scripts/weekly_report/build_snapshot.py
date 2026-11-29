@@ -31,6 +31,7 @@ import alerts
 import bucket_b1
 import config
 import fetch
+import paid_roi
 import flows
 import shapley
 
@@ -243,6 +244,8 @@ def _weekly_metrics(
         missing = missing_source_fields(p)
         if missing:
             row["paid_platform_missing_fields"] = missing
+    if paid is not None:
+        paid_roi.attach(row, p)
     return row
 
 
@@ -837,7 +840,7 @@ def build_market(market_slug: str, w0_start: dt.date, *, with_availability=True,
         paid_conv = float(pw["conversions"].sum())
         conv_value_gbv = float(pw["conv_value_gbv"].sum())
         offline_rev = float(pw["offline_revenue"].sum()) if "offline_revenue" in pw else 0.0
-        paid_roi = _pct(cm1, spend + coupon, gate=(config.ROI_MIN_PCT, config.ROI_MAX_PCT))
+        reported_paid_roi = _pct(cm1, spend + coupon, gate=(config.ROI_MIN_PCT, config.ROI_MAX_PCT))
         paid_cvr = _pct(paid_conv, paid_clicks, gate=(0.0, config.CVR_MAX_PCT))
         # Search Impression Share (Google search only).
         sis_impr = float(pw["sis_impr"].sum()) if "sis_impr" in pw else 0
@@ -859,7 +862,7 @@ def build_market(market_slug: str, w0_start: dt.date, *, with_availability=True,
             "cm2": _num(rev - ad_spend_all),
             "spend": _num(spend),
             "cm1": _num(cm1),
-            "roi_pct": paid_roi,                 # Paid RoI (campaign, coupon-inclusive)
+            "roi_pct": reported_paid_roi,                 # Paid RoI (campaign, coupon-inclusive)
             "cvr_pct": _pct(ad_conv, clicks, gate=(0.0, config.CVR_MAX_PCT)),
             "aov": _num(gbv / orders) if orders else None,
             "actual_revenue": _num(actual_rev),
@@ -891,6 +894,7 @@ def build_market(market_slug: str, w0_start: dt.date, *, with_availability=True,
         })
         from paid_platforms import attach_aggregate_platforms
         attach_aggregate_platforms(market_weekly[-1], pw)
+        paid_roi.attach_frame(market_weekly[-1], pw)
 
     # Headlines + top movers by raw WoW revenue delta.
     def _ce_rev(ce_id, wk):
@@ -929,7 +933,7 @@ def build_market(market_slug: str, w0_start: dt.date, *, with_availability=True,
         ("paid_cvr", "Paid CVR", "paid_cvr_pct", "paid_cvr_pct"),
         ("paid_conv_value", "Paid Conv Value", "paid_conv_value", "paid_conv_value"),
         ("avg_cm1", "Avg CM1", "avg_cm1", "avg_cm1"),
-        ("paid_roi", "Paid RoI", "roi_pct", "roi_pct"),
+        paid_roi.metric_spec(market_weekly),
         ("roi1", "ROI 1", "roi1_pct", "roi1_pct"),
     ]
 
@@ -1006,6 +1010,7 @@ def build_market(market_slug: str, w0_start: dt.date, *, with_availability=True,
         row["week"] = config.iso(wk)
         from paid_platforms import attach_aggregate_platforms
         attach_aggregate_platforms(row, paid_ly[paid_ly["aligned_week"] == wk] if not paid_ly.empty else paid_ly)
+        paid_roi.attach_frame(row, paid_ly[paid_ly["aligned_week"] == wk] if not paid_ly.empty else paid_ly)
         weekly_ly.append(row)
 
     # Per-CE LY

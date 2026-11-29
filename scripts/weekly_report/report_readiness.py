@@ -10,6 +10,11 @@ from report_contract import AD_COSTS, OTHER_COSTS, CONTRACT_VERSION
 from report_runtime import cap_config, atomic
 
 REQUIRED = {
+    'ads_campaign_stats': {'report_date','ad_platform','campaign_advertising_channel_type',
+        'campaign_target_business_market','campaign_target_combined_entity_id',
+        'sum_contribution_margin_one_predicted','sum_spend','sum_coupon_and_wallet_credits',
+        'count_clicks','count_conversions_online','count_conversions_offline_contribution_margin',
+        'sum_conversion_value_offline_contribution_margin','sum_conversion_value_calculated_contribution_margin'},
     'combined_entity_stats': {'combined_entity_id','business_market','report_date','report_timestamp',
         'sum_revenue_predicted','sum_revenue','sum_order_value','count_orders',
         'sum_co_marketing_commission','sum_insider_commission','sum_direct_costs',*AD_COSTS,*OTHER_COSTS},

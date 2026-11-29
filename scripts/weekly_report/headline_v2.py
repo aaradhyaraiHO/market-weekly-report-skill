@@ -13,6 +13,7 @@ from functools import reduce
 from statistics import fmean
 
 import flows
+import paid_roi
 from paid_platforms import snapshot_platforms
 
 
@@ -45,7 +46,7 @@ _CE_PERIOD_FIELDS = (
     "revenue", "orders", "aov", "tr_pct", "cr_pct", "clicks", "paid_clicks",
     "completed_orders",
     "cvr_pct", "paid_cvr_pct", "cpc", "paid_rpc", "spend", "cm1", "paid_cm2",
-    "roi_pct", "coupon_wallet", "gbv", "gbv_completed", "ad_conversions",
+    "roi_pct", "roi_predicted_pct", "cm1_predicted", "coupon_wallet", "gbv", "gbv_completed", "ad_conversions",
     "organic_gbv", "paid_revenue", "overall_cvr_pct", "paid_ctr_pct",
     "paid_sis_pct", "paid_conversions", "cm2", "cm1_per_conv", "roi1_pct",
 )
@@ -66,7 +67,8 @@ _CE_DRAWER_METRICS = {
         ("paid_rpc", "Paid RPC", "cpc"),
         ("paid_conversions", "Paid conversions", "count"),
         ("paid_cvr_pct", "Paid CVR", "pct"), ("cm1", "Paid CM1", "money"),
-        ("paid_cm2", "Paid CM2", "money"), ("roi_pct", "Paid ROI", "pct"),
+        ("paid_cm2", "Paid CM2", "money"), ("roi_pct", "Paid ROI (Reported)", "pct"),
+        ("roi_predicted_pct", "Paid ROI (Predicted)", "pct"),
         ("cm1_per_conv", "Paid average CM1", "money"),
     ),
 }
@@ -150,6 +152,8 @@ def _metric_views(headlines, rows, weekly_ly):
                 "delta_pct": _percent_change(w0, wm1),
                 "has_ly": True,
             }
+        if key == "paid_roi" and metric.get("field") == "roi_predicted_pct":
+            weekly_field = "roi_predicted_pct"
         series = []
         for row in rows[-12:]:
             ly_row = ly_by_week.get(row.get("week"), {})
@@ -180,6 +184,7 @@ def _metric_views(headlines, rows, weekly_ly):
             "label": metric.get("label") or default_label,
             "format": value_format,
             "paid": key in _PAID_METRICS,
+            "basis": paid_roi.VERSION if weekly_field == "roi_predicted_pct" else None,
             "has_ly": metric.get("has_ly") is not False and any(row["ly"] is not None for row in series),
             "w0": w0,
             "wm1": wm1,
@@ -618,6 +623,8 @@ def _ce_drawer_metrics(weekly, weekly_ly, funnel=None):
     for group, specs in _CE_DRAWER_METRICS.items():
         rows = []
         for key, label, value_format in specs:
+            if key == "roi_predicted_pct" and current.get("paid_roi_basis") != paid_roi.VERSION:
+                continue
             if key == "funnel_cvr_pct":
                 funnel_w0 = _number(funnel_cvr.get("current"))
                 funnel_wm1 = _number(funnel_cvr.get("wm1"))
@@ -838,6 +845,14 @@ def _aggregate_weekly(ces, series_key):
             "paid_rpc": row.get("paid_revenue") / paid_clicks if paid_clicks and row.get("paid_revenue") is not None else None,
             "paid_sis_pct": 100.0 * row["sis_impr"] / row["sis_elig"] if row.get("sis_elig") else None,
         })
+        predicted_rows = [item for item in rows if item.get('paid_roi_basis') == paid_roi.VERSION]
+        if predicted_rows:
+            # Missing paid CE evidence must not become a partial predicted total.
+            values = [paid_roi.finite(item.get('cm1_predicted')) for item in rows if item.get('spend') is not None]
+            cm1p = sum(values) if values and all(v is not None for v in values) else None
+            coupons = [paid_roi.finite(item.get('coupon_wallet')) for item in rows if item.get('spend') is not None]
+            coupon = sum(coupons) if coupons and all(v is not None for v in coupons) else None
+            paid_roi.attach(row, {'cm1_predicted':cm1p, 'spend':spend, 'coupon_wallet':coupon})
         result.append(row)
     return result
 
@@ -848,11 +863,14 @@ def _metric_blocks(rows, weekly_ly):
     previous = rows[-2] if len(rows) > 1 else {}
     blocks = {}
     for key, label, _fmt, field in _METRIC_SPECS:
+        if key == 'paid_roi' and current.get('paid_roi_basis') == paid_roi.VERSION:
+            label, field = paid_roi.LABEL, 'roi_predicted_pct'
         w0, wm1 = _number(current.get(field)), _number(previous.get(field))
         if w0 is None:
             continue
         blocks[key] = {
             "label": label,
+            "field": field,
             "w0": w0,
             "wm1": wm1,
             "delta_abs": w0 - wm1 if wm1 is not None else None,

@@ -271,3 +271,11 @@ on September 15. See `recurring-run-closeout-2026-09-15.md` for the verified bas
 and the schedule's operating contract. Preserve comments, Mini Audit, CE memory,
 historical pages, Sheets and OKRs. The Monday 11 AM IST deadline remains a target,
 not a proven guarantee; record actual runtime and upstream availability.
+# Predicted Paid ROI (approved 29 November 2026)
+
+New weekly releases must use the additive predicted Paid ROI contract and pass
+the source, snapshot and pre-deploy checks described in
+[`predicted-paid-roi-2026-11-29.md`](predicted-paid-roi-2026-11-29.md). All 17
+markets plus true-global Headout require W0/W-1/weekday-aligned LY reconciliation.
+An old reported-only snapshot or stale prepared package must not be presented
+as predicted ROI. Existing reported bucket inputs and the 80 GiB cap remain.

@@ -105,6 +105,8 @@ def build_plan(
             '--out', str(package/'source_epoch.json')), str(ROOT)),
         Step('source-anomaly-preflight', (python, str(SCRIPTS / 'source_guard.py'),
              '--week', week, '--out', str(package / 'source_preflight.json')), str(ROOT)),
+        Step('predicted-paid-source-preflight', (python, str(SCRIPTS / 'paid_roi_guard.py'),
+             '--week', week, '--out', str(package / 'paid_roi_preflight.json')), str(ROOT)),
         Step('seed-notebook', (python, integrity, 'seed', '--base', str(base_notebook),
                               '--target', str(notebook_dir), '--week', week), str(ROOT)),
         Step(
@@ -177,6 +179,9 @@ def build_plan(
              '--week', week, '--snapshots', *(str(p) for p in snapshot_paths(week)),
              '--goals', str(V2_REPORTS / 'goals_v2.json'),
              '--out', str(package / 'source_reconciliation.json')), str(ROOT)),
+        Step('predicted-paid-reconciliation', (python, str(SCRIPTS / 'paid_roi_guard.py'),
+             '--week', week, '--snapshots', *(str(p) for p in snapshot_paths(week)),
+             '--out', str(package / 'paid_roi_reconciliation.json')), str(ROOT)),
         Step(
             "stage-notebook",
             (
@@ -219,6 +224,10 @@ def build_plan(
              '--snapshots', *(str(p) for p in snapshot_paths(week)),
              '--goals', str(V2_REPORTS / 'goals_v2.json'),
              '--out', str(package / 'pre_deploy_source_reconciliation.json')), str(ROOT)))
+        steps.append(Step('pre-deploy-predicted-paid-reconciliation',
+            (python, str(SCRIPTS / 'paid_roi_guard.py'), '--week', week,
+             '--snapshots', *(str(p) for p in snapshot_paths(week)),
+             '--out', str(package / 'pre_deploy_paid_roi_reconciliation.json')), str(ROOT)))
         steps.append(
             Step(
                 "deploy-vercel",

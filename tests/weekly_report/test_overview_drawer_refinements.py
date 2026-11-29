@@ -2,6 +2,7 @@
 from copy import deepcopy
 from pathlib import Path
 import sys
+import pandas as pd
 import unittest
 from unittest import mock
 import datetime as dt
@@ -94,12 +95,12 @@ class DrawerEvidenceTest(unittest.TestCase):
         self.assertEqual(after, before)
 
     def test_query_keeps_search_grain_and_adds_google_coupon_operand(self):
-        with mock.patch.object(fetch, 'query_df') as query:
+        with mock.patch.object(fetch, 'query_df', return_value=pd.DataFrame()) as query:
             fetch.ce_weekly_ads('North America', dt.date(2026, 8, 30), dt.date(2026, 9, 5))
         sql = query.call_args.args[0]
         self.assertIn("ad_platform IN ('Google Ads', 'Microsoft Ads')", sql)
         self.assertIn("campaign_advertising_channel_type = 'SEARCH'", sql)
-        self.assertIn("sum_coupon_and_wallet_credits, 0)) AS coupon_wallet_g", sql)
+        self.assertIn("COALESCE(sum_coupon_and_wallet_credits,0), 0)) AS coupon_wallet_g", sql)
 
 
 if __name__ == '__main__':

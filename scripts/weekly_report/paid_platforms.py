@@ -38,10 +38,20 @@ def missing_source_fields(source):
 
 def source_platforms(source):
     """Retain exact query operands, including nulls, without defaulting to zero."""
-    return platform_metrics(
+    result = platform_metrics(
         {key: _source_number(source.get(field)) for key, field in SOURCE_FIELDS.items()},
         {key: _source_number(source.get(field)) for key, field in GOOGLE_SOURCE_FIELDS.items()},
     )
+    if 'cm1_predicted' in source:
+        from paid_roi import ratio, VERSION
+        predicted = {'google': _source_number(source.get('cm1_predicted_g'))}
+        total = _source_number(source.get('cm1_predicted'))
+        predicted['bing'] = total - predicted['google'] if total is not None and predicted['google'] is not None else None
+        for platform, facts in result.items():
+            facts['cm1_predicted'] = predicted[platform]
+            facts['paid_roi_basis'] = VERSION
+            facts['roi_predicted_pct'] = ratio(predicted[platform], facts.get('spend'), facts.get('coupon_wallet'))
+    return result
 
 
 def attach_aggregate_platforms(row, paid_frame):
@@ -52,6 +62,8 @@ def attach_aggregate_platforms(row, paid_frame):
         fields = set(SOURCE_FIELDS.values()) | set(GOOGLE_SOURCE_FIELDS.values())
         # A partial sum is not a complete platform total: retain null if any
         # constituent is missing. Core report aggregates remain untouched.
+        if 'cm1_predicted' in paid_frame:
+            fields |= {'cm1_predicted', 'cm1_predicted_g'}
         operands = {key: float(paid_frame[key].sum(min_count=len(paid_frame))) for key in fields if key in paid_frame}
         if "coupon_wallet_g" in paid_frame:
             row["paid_platforms"] = source_platforms(operands)

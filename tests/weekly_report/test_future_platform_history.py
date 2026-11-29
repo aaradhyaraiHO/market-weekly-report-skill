@@ -99,7 +99,7 @@ class FuturePlatformHistory(unittest.TestCase):
         end = w0 + dt.timedelta(days=6)
         periods = [(start, end), (start-dt.timedelta(days=config.YOY_LAG_DAYS),
                                   end-dt.timedelta(days=config.YOY_LAG_DAYS)+dt.timedelta(days=28))]
-        frame = pd.DataFrame([self.source])
+        frame = pd.DataFrame([{**self.source, "predicted_missing_rows":0, "cm1_predicted":260,"cm1_predicted_g":160}])
         for market in [*config.MARKETS.values(), None]:
             for lo, hi in periods:
                 with self.subTest(market=market, start=lo), patch.object(fetch, 'query_df', return_value=frame) as query:
@@ -115,7 +115,7 @@ class FuturePlatformHistory(unittest.TestCase):
                     self.assertEqual('campaign_target_business_market = @market' in sql, market is not None)
 
     def test_missing_query_values_are_logged_without_mutation(self):
-        frame = pd.DataFrame([{**self.source, 'offline_revenue_g': None}])
+        frame = pd.DataFrame([{**self.source, 'offline_revenue_g': None, 'predicted_missing_rows':0,'cm1_predicted':260,'cm1_predicted_g':160}])
         before = frame.copy(deep=True)
         with patch.object(fetch, 'query_df', return_value=frame), self.assertLogs('fetch', level='WARNING') as messages:
             result = fetch.ce_weekly_ads(None, dt.date(2025, 8, 31), dt.date(2025, 9, 6))
@@ -138,19 +138,24 @@ class FuturePlatformHistory(unittest.TestCase):
                     row.pop('paid_platform_missing_fields', None)
                 self.assertEqual(before, after)
 
-    def test_metric_sql_is_unchanged_from_committed_query(self):
+    def test_reported_cm_conversions_and_scope_unchanged_from_committed_query(self):
         old = subprocess.check_output(['git', 'show', 'fdf874c:scripts/weekly_report/fetch.py'],
                                       cwd=ROOT, text=True)
         function = next(n for n in ast.parse(old).body if isinstance(n, ast.FunctionDef) and n.name == 'ce_weekly_ads')
         namespace = dict(vars(fetch))
-        with patch.object(fetch, 'query_df', return_value=pd.DataFrame([self.source])) as query:
+        with patch.object(fetch, 'query_df', return_value=pd.DataFrame([{**self.source, "predicted_missing_rows":0, "cm1_predicted":260,"cm1_predicted_g":160}])) as query:
             namespace['query_df'] = query
             exec(compile(ast.Module(body=[function], type_ignores=[]), '<committed-query>', 'exec'), namespace)
             args = ('North America', dt.date(2026, 8, 30), dt.date(2026, 9, 5))
             namespace['ce_weekly_ads'](*args)
             before = query.call_args
             fetch.ce_weekly_ads(*args)
-            self.assertEqual(query.call_args, before)
+            after = query.call_args
+            self.assertEqual(after.args[1:], before.args[1:])
+            for alias in ('cm1','conversions','cm1_g','conversions_g'):
+                old_expr = "SUM(" + re.split(r"\bAS " + alias + r"\b", before.args[0])[0].rsplit("SUM(",1)[1]
+                self.assertIn(old_expr, after.args[0])
+            self.assertEqual(before.args[0].split('    FROM ')[1],after.args[0].split('    FROM ')[1])
 
 
 if __name__ == '__main__':
