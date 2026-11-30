@@ -52,6 +52,12 @@ def close(a, b):
 
 
 def check(week, snapshots=(), source=None):
+    from report_ads_source import context
+    pinned = context()
+    if pinned and source is None:
+        from report_ads_source import verify_authority
+        from bq import client
+        verify_authority(pinned, client())
     source = read_source(week) if source is None else source
     failures, evidence = [], {}
     for row in source:
@@ -73,6 +79,10 @@ def check(week, snapshots=(), source=None):
         scope = [r for r in source if market is None or r['market'] == market]
         facts = []
         snap = by_slug.get(slug)
+        if snap and pinned and (snap['meta'].get('ads_source_as_of') != pinned['as_of'] or
+                                snap['meta'].get('ads_source_version') != pinned['version_sha256']):
+            failures.append(f'{slug}: snapshot Ads source version differs')
+            continue
         if snap and (snap['meta']['week_start'] != week or (slug != 'headout' and snap['meta']['market'] != market)):
             failures.append(f'{slug}: wrong snapshot period/scope'); continue
         for label, offset, key in (('W0',0,'weekly'),('W-1',-7,'weekly'),('LY',-config.YOY_LAG_DAYS,'weekly_ly')):
@@ -119,6 +129,8 @@ def check(week, snapshots=(), source=None):
                     failures.append(f'{slug}: headline {field} differs from independent source')
         evidence[slug] = facts
     return {'schema':'weekly-predicted-paid-roi-guard/v1','basis':paid_roi.VERSION,'week':week,
+            'ads_source_as_of':pinned['as_of'] if pinned else None,
+            'ads_source_version':pinned['version_sha256'] if pinned else None,
             'checked_at':dt.datetime.now(dt.timezone.utc).isoformat(),
             'scope':'Google Ads + Microsoft Ads; SEARCH; campaign-target business market; Headout unfiltered',
             'status':'failed' if failures else 'passed','failures':failures,

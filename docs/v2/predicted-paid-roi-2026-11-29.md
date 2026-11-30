@@ -70,8 +70,58 @@ The canonical `run_v2_release.py` plan now includes:
 `paid_roi_guard.py` does not read producer query journals or change report data.
 It uses the existing bounded BigQuery helper and unchanged **80 GiB/query cap**.
 Receipts stay with the release package. Failure prevents deployment and delivery.
-This does not create a historical, point-in-time snapshot of the Ads view;
-fresh reconciliation detects source drift instead of silently mixing versions.
+New attempts capture the versioned Ads context described below. Independent
+checks submit fresh queries against that version, not producer query results.
+
+## November 30 repair: retain operands and freeze the Ads authority
+
+The first November 30 attempt correctly stopped before staging/deployment or
+delivery. Testing on November 29 verified the producer aggregates and tested
+reconciliation using manually constructed snapshot fixtures. It did not run the
+real market/global summary constructors through serialization and the new gate.
+Those constructors omitted `coupon_wallet`, even though they used it in the
+ratio. In addition, Ads native tables refreshed during the multi-market run.
+CES already had a cutoff; the logical Ads view did not. Frozen source checks
+must cover the whole attempt, not just one successful query comparison.
+
+`paid_roi.attach` now retains a missing `coupon_wallet` operand on predicted
+rows. Existing CE/LY operands, reported metrics, formulas, gates and buckets are
+untouched. Tests execute the actual market and global summary/headline code,
+serialize all 18 scopes and run independent W0/W-1/LY reconciliation. Reproducing
+the missing operand fails that test; existing rounded values are preserved.
+
+`report_ads_source.py` captures `ads_source_epoch.json` before any producer:
+
+* Preserve the exact reviewed warehouse view SQL. Its SHA-256 equals the
+  November 29 Omni-verified definition; a changed definition requires review.
+* Capture one server UTC cutoff for its four reviewed native dependencies:
+  Meta, Google and Microsoft campaign statistics, and Google conversion
+  predictions. Verify metadata before/after capture and compile all physical
+  time-travel scans before generation. No warehouse object is created.
+* The report-process runtime substitutes the captured view with those physical
+  scans at that cutoff. It preserves all expressions, joins, filters, platforms,
+  NULL policy, floors and scope. It does not time-travel a logical view directly.
+* Every Ads producer and independent verifier uses the same context. Independent
+  jobs still bypass producer journals and query-result caches. View-definition
+  or dependency-schema changes block verification. Unavailable physical history
+  also blocks; there is no fallback to live reads.
+* Snapshot metadata and checkpoint identity carry the Ads cutoff and version
+  hash. A missing/different version cannot pass reconciliation. Monthly and
+  standalone processes without `REPORT_ADS_CONTEXT` retain their existing reads.
+
+The independent source receipt describes **data as of that cutoff**, not any
+later source restatement. A successful pilot is not a full live release. The
+November 30 pilot compiled the exact expanded authority, passed all source
+coverage checks and matched the actual canonical producer against independent
+daily source totals for Headout/North America × W0/W-1/LY (six comparisons).
+Evidence is `.cache/report_readiness/paid_roi_repair_2026-11-30/`.
+
+Preserve the failed canonical attempt. Recover into a new named
+`REPORT_WORKSPACE` under `.cache/weekly_report/recoveries/` for the same
+22–28 November week. Regenerate with fresh versioned inputs rather than relabel
+old mixed-version snapshots, clear journals or weaken checks. Deployment,
+fresh signed-in browser proof, retained production baseline and frozen alert
+delivery/readback are still separate required acceptance gates.
 
 ## Supervised verification on 29 November
 

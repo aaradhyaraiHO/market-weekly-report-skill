@@ -279,3 +279,12 @@ the source, snapshot and pre-deploy checks described in
 markets plus true-global Headout require W0/W-1/weekday-aligned LY reconciliation.
 An old reported-only snapshot or stale prepared package must not be presented
 as predicted ROI. Existing reported bucket inputs and the 80 GiB cap remain.
+
+As of November 30, new attempts also capture `ads_source_epoch.json` before
+generation. All weekly Ads reads and independent predicted-ROI checks use its
+reviewed view definition and one timestamp for the four native dependencies.
+Snapshots must carry the matching cutoff/version. Missing operands, changed
+view/schema authority, unavailable time-travel history and mismatched versions
+fail closed. Monthly is not pinned by this weekly context. Preserve the original
+November 30 failed attempt and use a separate named recovery workspace; never
+relabel or overwrite its mixed-version output.

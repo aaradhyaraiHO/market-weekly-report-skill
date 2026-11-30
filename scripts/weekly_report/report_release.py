@@ -22,6 +22,7 @@ def execution(step, package, env):
         # Offline tests exercise defaults, not the current attempt's output roots.
         env.pop('REPORT_WORKSPACE', None)
         env.pop('REPORT_CES_CONTEXT', None)
+        env.pop('REPORT_ADS_CONTEXT', None)
     # Never allow a producer job cache to weaken a fresh independent source gate.
     env.pop('REPORT_QUERY_JOURNAL', None)
     if step.name in PRODUCER_STEPS:

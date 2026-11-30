@@ -37,6 +37,10 @@ def attach(row, source):
     if 'cm1_predicted' not in source:
         return
     row['cm1_predicted'] = finite(source.get('cm1_predicted'))
+    # Market/global summary constructors historically omitted this operand.
+    # Preserve existing CE/LY values and all reported calculations verbatim.
+    if 'coupon_wallet' not in row:
+        row['coupon_wallet'] = finite(source.get('coupon_wallet'))
     row['paid_roi_basis'] = VERSION
     row['roi_predicted_pct'] = ratio(source.get('cm1_predicted'), source.get('spend'), source.get('coupon_wallet'))
 

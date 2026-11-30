@@ -108,7 +108,8 @@ def install():
     def query(self, query, job_config=None, *args, **kwargs):
         if args: raise ValueError('Use named BigQuery query arguments in report runtime')
         from report_source import pin_sql
-        pinned_query = pin_sql(query)
+        from report_ads_source import pin_sql as pin_ads_sql
+        pinned_query = pin_ads_sql(pin_sql(query))
         cfg = cap_config(job_config or self.default_query_job_config)
         if pinned_query != query:
             # No producer/preflight query-result cache substitutes for a fresh read.

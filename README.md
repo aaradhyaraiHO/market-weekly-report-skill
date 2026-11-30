@@ -158,6 +158,9 @@ Normal V2 releases build snapshots without legacy HTML, then render V2 once
 after enrichment. Each canonical attempt pins a read-only CES source timestamp
 so a mid-build refresh cannot split its economics. See
 [consistent-source recovery](docs/v2/source-version-recovery-2026-11-23.md).
+Weekly Ads reads also use one captured native-dependency cutoff with the exact
+reviewed view definition. Independent gates verify that version and the retained
+coupon/wallet operand; see [predicted Paid ROI](docs/v2/predicted-paid-roi-2026-11-29.md).
 `--renderer both` above is an explicit compatibility tool,
 not the recurring release path. Storage safety and measured lifecycle:
 [Storage reliability](docs/v2/storage-reliability.md).

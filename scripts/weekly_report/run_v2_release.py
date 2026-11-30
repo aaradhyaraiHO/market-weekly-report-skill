@@ -103,6 +103,8 @@ def build_plan(
             '--out', str(package/'dependency_readiness.json')), str(ROOT)),
         Step('source-version-preflight', (python, str(SCRIPTS/'report_source.py'),
             '--out', str(package/'source_epoch.json')), str(ROOT)),
+        Step('ads-source-version-preflight', (python, str(SCRIPTS/'report_ads_source.py'),
+            '--out', str(package/'ads_source_epoch.json')), str(ROOT)),
         Step('source-anomaly-preflight', (python, str(SCRIPTS / 'source_guard.py'),
              '--week', week, '--out', str(package / 'source_preflight.json')), str(ROOT)),
         Step('predicted-paid-source-preflight', (python, str(SCRIPTS / 'paid_roi_guard.py'),
@@ -267,9 +269,12 @@ def build_plan(
     pinned = {'source-anomaly-preflight', 'build-markets', 'build-headout',
               'build-market-okrs', 'combined-v2-gate', 'build-shared-market-report',
               'source-reconciliation', 'alerts-dry-run', 'stage-notebook', 'pre-deploy-source-reconciliation'}
+    ads_pinned = pinned | {'predicted-paid-source-preflight', 'predicted-paid-reconciliation',
+                          'pre-deploy-predicted-paid-reconciliation'}
     return [replace(step, env={**(step.env or {}),
-                'REPORT_CES_CONTEXT': str(package/'source_epoch.json')})
-            if step.name in pinned else step for step in steps]
+                **({'REPORT_CES_CONTEXT': str(package/'source_epoch.json')} if step.name in pinned else {}),
+                **({'REPORT_ADS_CONTEXT': str(package/'ads_source_epoch.json')} if step.name in ads_pinned else {})})
+            if step.name in ads_pinned else step for step in steps]
 
 
 def git_metadata() -> dict[str, Any]:

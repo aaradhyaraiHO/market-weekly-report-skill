@@ -1,4 +1,5 @@
 import copy
+import ast
 import datetime as dt
 import json
 import gzip
@@ -15,6 +16,8 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts/weekly_report'))
 import config
 import fetch
+import build_snapshot
+import build_global
 import paid_roi
 import paid_roi_guard as guard
 from build_snapshot import _weekly_metrics
@@ -50,6 +53,77 @@ class PredictedPaidROI(unittest.TestCase):
         self.assertAlmostEqual(p['bing']['roi_predicted_pct'],100/90*100)
         frame.loc[1,'cm1_predicted']=None
         paid_roi.attach_frame(row,frame);self.assertIsNone(row['roi_predicted_pct'])
+
+    def test_real_market_and_global_summary_serialization_passes_independent_gate(self):
+        # Execute each production summary loop, not hand-built snapshot rows.
+        # The original fixtures populated coupon_wallet themselves and therefore
+        # failed to exercise this producer/serialization boundary.
+        def summary(module, builder, business, paid, actual):
+            tree = ast.parse(Path(module.__file__).read_text())
+            function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == builder)
+            start = next(i for i,n in enumerate(function.body) if isinstance(n, ast.Assign)
+                         and any(isinstance(t, ast.Name) and t.id == 'market_weekly' for t in n.targets))
+            wrapper = ast.parse('def summarize(biz, paid, actual, weeks, ly_rev):\n    pass\n')
+            spec = next(i for i,n in enumerate(function.body) if isinstance(n,ast.Assign)
+                        and any(isinstance(t,ast.Name) and t.id=='KEY_METRIC_SPEC' for t in n.targets))
+            end = next(i for i,n in enumerate(function.body) if isinstance(n,ast.Assign)
+                       and any(isinstance(t,ast.Name) and t.id=='headlines' for t in n.targets))
+            wrapper.body[0].body = (copy.deepcopy(function.body[start:start+3]) +
+                ast.parse('w0_row=market_weekly[-1]\nwm1_row=market_weekly[-2]\n').body +
+                copy.deepcopy(function.body[spec:end]) +
+                [ast.Return(value=ast.Tuple(elts=[ast.Name(id=n,ctx=ast.Load()) for n in ('market_weekly','key_metrics')],ctx=ast.Load()))])
+            ast.fix_missing_locations(wrapper); namespace = dict(vars(module))
+            exec(compile(wrapper, str(module.__file__), 'exec'), namespace)
+            return namespace['summarize'](business, paid, actual,
+                [dt.date(2026,11,15),dt.date(2026,11,22)], {})
+        source = self.source_rows()
+        with tempfile.TemporaryDirectory() as folder:
+            paths=[]
+            for slug in [*config.MARKETS,'headout']:
+                factor=len(config.MARKETS) if slug=='headout' else 1
+                business=[];paid=[];actual=[]
+                for week in [dt.date(2026,11,15),dt.date(2026,11,22)]:
+                    for i in range(2*factor):
+                        business.append(dict(week=week,combined_entity_id=str(i),revenue=1000.,orders=10.,
+                            clicks=100.,ad_conversions=10.,gbv=1200.,gbv_completed=1100.,organic_gbv=20.,
+                            co_marketing_commission=0.,insider_commission=0.,direct_costs=20.,ad_spend_total=700.,
+                            coupon_discount=1.,wallet_credits=1.,affiliate_commission=0.,creator_collab_costs=0.,
+                            creator_collab_coupon_costs=0.))
+                        paid.append({**self.source(), 'week':week,'combined_entity_id':str(i),
+                            'cm1':840.,'cm1_predicted':1050.,'spend':700.,'coupon_wallet':70.,
+                            'cm1_g':420.,'cm1_predicted_g':525.,'spend_g':350.,'coupon_wallet_g':35.})
+                        actual.append(dict(week=week,actual_revenue=990.))
+                biz,pay,act=map(pd.DataFrame,(business,paid,actual))
+                module,builder=(build_global,'build_global') if slug=='headout' else (build_snapshot,'build_market')
+                weekly,metrics=summary(module,builder,biz,pay,act)
+                self.assertEqual(weekly[-1]['coupon_wallet'],140.*factor)
+                self.assertEqual(weekly[-1]['roi_pct'],109.09)
+                self.assertAlmostEqual(weekly[-1]['roi_predicted_pct'],1050/770*100)
+                frame=pay[pay['week']==dt.date(2026,11,22)]
+                lyrow=_weekly_metrics(None,frame.sum(numeric_only=True).to_dict())
+                lyrow['week']='2026-11-22';paid_roi.attach_frame(lyrow,frame)
+                attach_aggregate_platforms(lyrow,frame)
+                ly=[lyrow]
+                snap={'meta':{'week_start':'2026-11-22','market_slug':slug,
+                             'market':config.MARKETS.get(slug,'Headout')},
+                      'market_summary':{'weekly':weekly,'weekly_ly':ly,
+                                        'headlines':{'key_metrics':metrics}}}
+                path=Path(folder)/(slug+'.json');path.write_text(json.dumps(snap,allow_nan=False));paths.append(path)
+            verified=guard.check('2026-11-22',paths,source)
+            self.assertEqual(verified['status'],'passed',verified['failures'][:6])
+            # Reproduce today's exact omission after real production assembly.
+            broken=json.loads(paths[0].read_text())
+            del broken['market_summary']['weekly'][-1]['coupon_wallet']
+            paths[0].write_text(json.dumps(broken))
+            failure=guard.check('2026-11-22',paths,source)
+            self.assertEqual(failure['status'],'failed')
+            self.assertTrue(any('coupon_wallet' in x for x in failure['failures']))
+
+    def test_additive_operand_retention_does_not_overwrite_existing_rounded_values(self):
+        row={'coupon_wallet':10.1234,'roi_pct':123.456,'roi1_pct':99.,'paid_cvr_pct':5.}
+        before=copy.deepcopy(row)
+        paid_roi.attach(row,{**self.source(),'coupon_wallet':10.123456789})
+        for key,value in before.items():self.assertEqual(row[key],value)
 
     def test_null_invalid_and_zero_cost_are_not_guessed(self):
         for value in (None,float('nan'),float('inf'),True):
@@ -151,6 +225,13 @@ class PredictedPaidROI(unittest.TestCase):
                     market_summary=dict(weekly=weekly,weekly_ly=ly,headlines=dict(key_metrics=dict(paid_roi=metric))))
                 path=Path(folder)/f'{slug}.json';path.write_text(json.dumps(snap));paths.append(path)
             self.assertEqual(guard.check('2026-11-22',paths,source)['status'],'passed')
+            with patch('report_ads_source.context',return_value={'as_of':'cutoff','version_sha256':'version'}):
+                self.assertTrue(any('snapshot Ads source version differs' in x for x in guard.check('2026-11-22',paths,source)['failures']))
+                for path in paths:
+                    snap=json.loads(path.read_text())
+                    snap['meta'].update(ads_source_as_of='cutoff',ads_source_version='version')
+                    path.write_text(json.dumps(snap))
+                self.assertEqual(guard.check('2026-11-22',paths,source)['status'],'passed')
             snap=json.loads(paths[0].read_text());snap['market_summary']['headlines']['key_metrics']['paid_roi']['field']='roi_pct'
             snap['market_summary']['weekly'][0]['cm1_predicted']+=10
             paths[0].write_text(json.dumps(snap))

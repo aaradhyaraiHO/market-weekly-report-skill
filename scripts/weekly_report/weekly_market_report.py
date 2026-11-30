@@ -87,15 +87,20 @@ def main() -> None:
         path = CACHE / f'snapshot_{slug}_{config.iso(w0)}.json'
         from report_source import context
         source_context = context()
+        from report_ads_source import context as ads_context
+        ads_source_context = ads_context()
         def produce():
             snap = (build_global.build_global(config.iso(w0)) if slug == 'headout'
                     else build_snapshot.build_market(slug, w0))
             if source_context:
                 snap['meta']['ces_source_as_of'] = source_context['as_of']
+            if ads_source_context:
+                snap['meta']['ads_source_as_of'] = ads_source_context['as_of']
+                snap['meta']['ads_source_version'] = ads_source_context['version_sha256']
             build_snapshot._write(snap, slug, w0)
         reused = artifact_checkpoint(slug, {'week':config.iso(w0),'market':slug,
             'renderer':args.renderer,'sources':source_identity(),
-            'ces_source':source_context}, [path], produce)
+            'ces_source':source_context, 'ads_source':ads_source_context}, [path], produce)
         if reused: print(f'  [{slug}] Reused verified completed snapshot checkpoint')
         snapshot_paths.append(path)
         if slug == 'headout': continue
