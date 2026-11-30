@@ -245,6 +245,13 @@ it is not a workaround for browser authentication.
 
 ## Delivery and recovery
 
+New weekly parent alerts omit the feedback Canvas link by default (approved
+30 November 2026). The report link, recipients, metrics and second alert/RCA
+remain unchanged. `--feedback-canvas-url` is an explicit opt-in only. In-place
+edits to an already delivered edition retain its original bundle/ledger and
+use a separate correction plan, journal and fresh Slack verification receipt;
+do not replay the original frozen delivery after such an edit.
+
 Run the receipt's planned `post-alerts` command only after successful live proof.
 It binds the frozen bundle's headline hashes to the verified artifact, preflights
 all Slack destinations, locks delivery and reconciles existing parent/reply state.

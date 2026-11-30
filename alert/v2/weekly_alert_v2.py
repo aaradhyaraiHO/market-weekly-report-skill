@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_BGMS = HERE / "market_bgms.json"
 DEFAULT_GROWTH_GROUPS = HERE / "market_growth_groups.json"
 DEFAULT_GROUP_AVAILABILITY = HERE.parents[1] / ".cache/weekly_report/slack_group_availability.json"
-DEFAULT_FEEDBACK_CANVAS_URL = "https://headout.slack.com/docs/T029AQ5LB/F0BKPP4C7GC"
+DEFAULT_FEEDBACK_CANVAS_URL = ""  # Feedback Canvas links require explicit opt-in.
 DEFAULT_OKR_TRACKER_URL = "https://central-tracking.vercel.app/okr-tracker"
 LOCKED_FORMAT_VERSION = "2026-08-17.2"
 

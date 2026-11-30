@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import gzip
+from copy import deepcopy
 import importlib.util
 import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -86,7 +88,8 @@ class WeeklyAlertV2Contract(unittest.TestCase):
         self.assertIn('"text": "Paid clicks"', rendered)
         self.assertIn('"text": "Paid CVR"', rendered)
         self.assertIn("Open this market's weekly report", rendered)
-        self.assertIn("F0BKPP4C7GC", rendered)
+        self.assertNotIn("F0BKPP4C7GC", rendered)
+        self.assertNotIn("Add report feedback", rendered)
         self.assertIn("Top 5", rendered)
         self.assertIn("Bottom 5", rendered)
         self.assertNotIn("Losing Money", rendered)
@@ -109,6 +112,45 @@ class WeeklyAlertV2Contract(unittest.TestCase):
             self.headline, self.bgms, report_url=explicit
         )
         self.assertIn(explicit, json.dumps(payload))
+
+    def test_market_and_headout_default_keep_report_link_without_feedback_canvas(self):
+        for slug, label in ((self.headline['market_slug'], self.headline['market']), ('headout', 'Headout (all markets)')):
+            with self.subTest(slug=slug):
+                headline = deepcopy(self.headline)
+                headline.update(market_slug=slug, market=label)
+                bgms = {'markets': {slug: {'slack_user_ids': ['U123ABC']}}}
+                payload = weekly_alert_v2.build_payload(headline, bgms)
+                first = json.dumps(payload['messages'][0], ensure_ascii=False)
+                self.assertIn('Open this market\'s weekly report', first)
+                self.assertIn('<@U123ABC>', first)
+                self.assertNotIn('Add report feedback', first)
+                self.assertNotIn('slack.com/docs/', first)
+
+    def test_explicit_feedback_opt_in_changes_only_first_ping_link_block(self):
+        for slug in (self.headline['market_slug'], 'headout'):
+            with self.subTest(slug=slug):
+                headline = deepcopy(self.headline)
+                headline['market_slug'] = slug
+                bgms = {'markets': {slug: {'slack_user_ids': ['U123ABC']}}}
+                default = weekly_alert_v2.build_payload(headline, bgms)
+                explicit = weekly_alert_v2.build_payload(headline, bgms, feedback_canvas_url='https://headout.slack.com/docs/T029AQ5LB/F0BKPP4C7GC')
+                self.assertIn('Add report feedback', explicit['messages'][0]['blocks'][1]['text']['text'])
+                explicit['messages'][0]['blocks'][1] = deepcopy(default['messages'][0]['blocks'][1])
+                self.assertEqual(default, explicit)
+
+    def test_cli_default_omits_feedback_for_market_and_headout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for slug in (self.headline['market_slug'], 'headout'):
+                with self.subTest(slug=slug):
+                    headline = deepcopy(self.headline)
+                    headline['market_slug'] = slug
+                    bgms = {'_growth_recipients_resolved': True, 'markets': {slug: {'slack_user_ids': ['U123ABC']}}}
+                    output = Path(directory) / (slug + '.json')
+                    with mock.patch.object(weekly_alert_v2, 'load_headline', return_value=headline), mock.patch.object(weekly_alert_v2, '_read_json', return_value=bgms), mock.patch.object(sys, 'argv', ['weekly_alert_v2.py', '--file', 'unused.html', '--out', str(output)]):
+                        weekly_alert_v2.main()
+                    payload = json.loads(output.read_text())
+                    self.assertNotIn('Add report feedback', json.dumps(payload))
+                    self.assertIn('Open this market\'s weekly report', json.dumps(payload))
 
     def test_uk_and_benelux_tag_uday_as_the_bgm(self):
         configured = json.loads(weekly_alert_v2.DEFAULT_BGMS.read_text())["markets"]
