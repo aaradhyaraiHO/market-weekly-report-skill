@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import sys
 import time
 import tempfile
@@ -347,7 +348,43 @@ def copy_notebook(source, target, *, ignore=None):
     return shutil.copytree(source, target, ignore=ignore, copy_function=copy_independent)
 
 
-def _atomic_bytes(path, data):
+def _compress_new_payload(temp, data):
+    """Use transparent compression only on a private, unpublished report write."""
+    if sys.platform != 'darwin' or len(data) < 256 * 1024:
+        return
+    # Keep the original until the filesystem can read back the complete file.
+    # Never compress an existing keeper, a cloned route or a published file.
+    with tempfile.TemporaryDirectory(dir=temp.parent, prefix='.storage-pack-') as work:
+        packed = Path(work) / 'report.html'
+        try:
+            subprocess.run(['/usr/bin/ditto', '--hfsCompression', str(temp), str(packed)],
+                           check=True, timeout=60, capture_output=True)
+        except (subprocess.SubprocessError, OSError):
+            return  # Portable fallback to the already fsynced plain file.
+        before, after = temp.stat(), packed.lstat()
+        if not stat.S_ISREG(after.st_mode) or after.st_nlink != 1:
+            raise ValueError('Unexpected compression output')
+        if after.st_blocks >= before.st_blocks:
+            return
+        if (before.st_mode, before.st_uid, before.st_gid) != (
+                after.st_mode, after.st_uid, after.st_gid):
+            raise ValueError('Report compression changed permissions')
+        if after.st_size != len(data) or sha256(packed) != hashlib.sha256(data).hexdigest():
+            raise ValueError('Report compression failed read-back')
+        with packed.open('rb') as stream:
+            os.fsync(stream.fileno())
+        os.replace(packed, temp)
+
+
+def write_snapshot_bytes(path, data):
+    """Store producer JSON without changing serialization or existing checkpoints."""
+    path = no_symlinks(path)
+    if not path.name.startswith('snapshot_') or path.suffix != '.json':
+        raise ValueError('Expected a weekly snapshot path')
+    _atomic_bytes(path, data, compress=True)
+
+
+def _atomic_bytes(path, data, *, compress=False):
     """Durable replacement, preserving an existing file's permissions."""
     path = no_symlinks(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -359,6 +396,8 @@ def _atomic_bytes(path, data):
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
+        if compress or path.suffix == '.html':
+            _compress_new_payload(temp, data)
         os.replace(temp, path)
         directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:

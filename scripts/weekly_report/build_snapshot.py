@@ -1353,7 +1353,8 @@ def validate_na(snapshot: dict) -> bool:
 def _write(snapshot: dict, market_slug: str, w0_start: dt.date) -> Path:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     path = OUT_DIR / f"snapshot_{market_slug}_{config.iso(w0_start)}.json"
-    path.write_text(json.dumps(snapshot, indent=2, default=str))
+    from report_storage import write_snapshot_bytes
+    write_snapshot_bytes(path, json.dumps(snapshot, indent=2, default=str).encode("utf-8"))
     print(f"  wrote {path}  ({path.stat().st_size/1024:.0f} KB, {len(snapshot['ces'])} CEs, "
           f"{len(snapshot['bucket1_fluctuations'])} bucket1 rows)")
     return path

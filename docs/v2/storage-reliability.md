@@ -212,3 +212,25 @@ Detailed local evidence is under
 `/Users/aaradhyarai/code/Codex/2026-10-05/weekly-storage-audit/`:
 `rehearsal-01/receipt.json`, `remaining-duplicates-classified.json`,
 `first-batch-cleanup-verified.json` and the prior lifecycle measurements.
+
+### Transparent HTML compression on macOS (7 December 2026)
+
+The shared weekly and monthly HTML writer tries native filesystem compression
+for new HTML payloads of at least 256 KiB. It compresses a private temporary
+file before publication. A smaller result must match the intended byte count,
+SHA-256, owner, group and permissions. A mismatch stops the write before the
+existing destination is replaced. Missing compression support, timeouts and
+non-saving results leave the original plain write in use. Existing identical
+routes still use independent copy-on-write clones. No decompressor is needed
+by a browser, deployment, restore or verification process.
+
+This reduces physical growth. Logical history continues to grow. Do not
+subtract compression estimates from disk checks. Retain the 30 GiB reserve,
+20 GiB working floor and larger notebook-based estimate. Measure free space
+on the destination volume before and after each run. The change does not
+authorize any pruning or off-device transfer.
+
+New weekly snapshot writes use the same private compression and atomic rename
+after the existing JSON serialization. Already completed snapshot checkpoints
+are still reused by the runner. The optimization does not scan or rewrite old
+snapshots. Journal, index, manifest and receipt JSON writes are excluded.

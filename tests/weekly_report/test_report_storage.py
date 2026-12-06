@@ -23,6 +23,55 @@ class StorageTests(unittest.TestCase):
         state_patch.start()
         self.addCleanup(state_patch.stop)
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'APFS integration')
+    def test_compressed_history_and_clone_are_independent(self):
+        history = self.root / 'dated.html'
+        latest = self.root / 'latest.html'
+        data = '<p>report ✓</p>' * 100000
+        storage.write_text_shared(history, data, immutable=True)
+        self.assertLess(history.stat().st_blocks * 512, history.stat().st_size)
+        storage.write_text_shared(latest, data)
+        self.assertNotEqual(history.stat().st_ino, latest.stat().st_ino)
+        self.assertEqual(latest.read_bytes(), data.encode())
+        latest.write_text('new')
+        self.assertEqual(history.read_bytes(), data.encode())
+
+    def test_corrupt_compression_preserves_prior_output(self):
+        p = self.root / 'latest.html'
+        p.write_text('previous')
+        def corrupt(argv, **kwargs):
+            Path(argv[-1]).write_bytes(b'bad')
+        with patch.object(storage.sys, 'platform', 'darwin'), patch.object(
+                storage.subprocess, 'run', side_effect=corrupt):
+            with self.assertRaisesRegex(ValueError, 'read-back'):
+                storage.write_text_shared(p, 'x' * 500000)
+        self.assertEqual(p.read_text(), 'previous')
+        self.assertFalse(list(self.root.glob('.storage-*')))
+
+    def test_unavailable_compressor_and_non_html(self):
+        data = b'x' * 500000
+        with patch.object(storage.sys, 'platform', 'darwin'), patch.object(
+                storage.subprocess, 'run', side_effect=FileNotFoundError) as run:
+            storage._atomic_bytes(self.root / 'receipt.json', data)
+            run.assert_not_called()
+            storage._atomic_bytes(self.root / 'report.html', data)
+            run.assert_called_once()
+        self.assertEqual((self.root / 'report.html').read_bytes(), data)
+
+    def test_snapshot_producer_preserves_exact_json_and_path(self):
+        import build_snapshot
+        import datetime
+        data = {'ces': ['São Paulo'] * 50000, 'bucket1_fluctuations': [],
+                'date': datetime.date(2026, 11, 29)}
+        with patch.object(build_snapshot, 'OUT_DIR', self.root):
+            path = build_snapshot._write(data, 'test', data['date'])
+        self.assertEqual(path, self.root / 'snapshot_test_2026-11-29.json')
+        self.assertEqual(path.read_bytes(), json.dumps(data, indent=2, default=str).encode())
+        if sys.platform == 'darwin':
+            self.assertLess(path.stat().st_blocks * 512, path.stat().st_size)
+        with self.assertRaises(ValueError):
+            storage.write_snapshot_bytes(self.root / 'ledger.json', b'{}')
+
     def test_capacity_boundary_and_no_emergency_pruning(self):
         with patch.object(storage.shutil, 'disk_usage') as disk:
             disk.return_value.free = 50 * storage.GIB
