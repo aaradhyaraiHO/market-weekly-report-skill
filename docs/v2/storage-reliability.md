@@ -234,3 +234,33 @@ New weekly snapshot writes use the same private compression and atomic rename
 after the existing JSON serialization. Already completed snapshot checkpoints
 are still reused by the runner. The optimization does not scan or rewrite old
 snapshots. Journal, index, manifest and receipt JSON writes are excluded.
+
+### Weekly Drive history
+
+Run after the weekly release has finished, separately from delivery. Use
+`python3 -B scripts/weekly_report/drive_history.py --prepare` from the weekly
+checkout. The operator verifies that the production pointer still matches
+canonical production. The command uses the shared lock, verified local
+deployment receipt, exact dated weekly HTML hashes and matching original,
+correction and recovery snapshot files. It never includes the notebook root,
+credentials, live notes database, delivery payloads or current alias files.
+A date identifies the stored edition, not a claim of full historical coverage.
+
+Only upload paths printed as UPLOAD using the Google Drive connector to
+[Market Notebook — Verified Backups](https://drive.google.com/drive/folders/1QFnIt0Kk6KX6tGjODwePUupIkxUzJtIF).
+Keep the exact name and owner-only access. Do not retry an ambiguous upload
+without a fresh lookup. Use `--verify` after upload. Newly observed ZIPs must
+pass Drive owner, parent, name, SHA-256, download and member hash checks before
+a receipt is recorded. The only file removed is the tool's own verified
+transfer spool. Changed contents get new names. Old versions are never replaced.
+Use `--verify --drill --week YYYY-MM-DD` for isolated extraction and rehash.
+No report generation or delivery is authorized by these commands.
+
+To restore without local source files use `--restore /absolute/receipt.json
+--destination /absolute/new-directory` for each corresponding receipt in
+`.cache/report_storage/drive-history`. Use a separate empty destination per
+part. Each ZIP also contains manifest.json with original relative paths and
+SHA-256 hashes. If the Mac is lost, download the owner-only ZIPs, check the
+manifest digest against each filename, verify each member and inspect versions
+before use. The archive is historical evidence, not a deployable notebook or
+a backup of the Mini Audit service. It does not authorize local history eviction.
