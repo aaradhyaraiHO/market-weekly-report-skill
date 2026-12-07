@@ -256,6 +256,9 @@ def main():
             for entries in batches(week, groups[week]):
                 print(week, len(entries), archive(drive, week, entries, STATE, args.drill, args.prepare)
                       if args.prepare or args.verify else 'plan', flush=True)
+            if args.verify and args.drill and args.week:
+                from archive_capacity import after_restore
+                after_restore(week, groups[week])
 
 
 if __name__ == '__main__':

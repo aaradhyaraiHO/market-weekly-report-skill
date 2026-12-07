@@ -264,3 +264,16 @@ SHA-256 hashes. If the Mac is lost, download the owner-only ZIPs, check the
 manifest digest against each filename, verify each member and inspect versions
 before use. The archive is historical evidence, not a deployable notebook or
 a backup of the Mini Audit service. It does not authorize local history eviction.
+
+### Weekly restore capacity evidence
+
+After all parts of an explicit current weekly edition pass --verify --drill,
+archive_capacity.py records two sequential weekly projections under
+.cache/report_storage/capacity. The model uses the larger of measured notebook
+growth, dated report bytes and 0.5 GiB. It reserves at least 2 GiB of retained
+growth per run, plus the unchanged release preflight on the growing notebook.
+It does not credit Drive, clones, compression or proposed deletion. A negative
+margin raises a warning after the restore. A successful projection refreshes
+the weekly component of the existing shared scenario for ten days and retains
+monthly assumptions and evidence. The forecast cannot authorize release or
+eviction. The actual volume must pass again at execution time.
