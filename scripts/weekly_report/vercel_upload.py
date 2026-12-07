@@ -292,13 +292,15 @@ def deploy_prepared(notebook, base, manifest_path, receipt_path, client, *, cloc
     if existing and receipt.get('transport_mode', 'archive') != mode:
         raise ValueError('Upload mode differs from recorded attempt; no transport replay')
     if not existing: receipt['transport_mode'] = mode
-    if mode == 'incremental':
+    if mode == 'incremental' and not existing:
         current, old = files(notebook), set(files(base).values())
         unique = {}
         for name, digest in current.items():
             unique[digest] = (notebook/name).stat().st_size
         new = {h:size for h,size in unique.items() if h not in old}
-        budget = max(512*1024**2, 2*sum(new.values()))
+        # Provider cache retention is independent of the local delta.
+        # Bound a cold cache by the validated unique payload, including history.
+        budget = sum(unique.values()) if cadence == "weekly" else max(512*1024**2, 2*sum(new.values()))
         client.missing_byte_budget = budget
         receipt['transfer_plan'] = {'local_unique_bytes':sum(unique.values()),
             'new_unique_bytes':sum(new.values()), 'new_unique_files':len(new),

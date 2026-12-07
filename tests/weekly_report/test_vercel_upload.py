@@ -76,6 +76,18 @@ class DeploymentTransportTests(unittest.TestCase):
         self.assertEqual(upload.files(self.notebook), self.before)
         return result
 
+    def test_cold_cache_includes_verified_history_once_and_preserves_attempt(self):
+        for name in ('history.html', 'alias.html'):
+            (self.notebook/name).write_bytes((self.base/'history.html').read_bytes())
+        self.before = upload.files(self.notebook)
+        client = FakeClient()
+        client.mode = 'incremental'
+        plan = self.execute(client)['transfer_plan']
+        self.assertEqual(client.missing_byte_budget, plan['new_unique_bytes'] + len(b'preserved report history'))
+        self.assertEqual(plan['maximum_provider_missing_bytes'], plan['local_unique_bytes'])
+        self.assertEqual(self.execute(client)['transfer_plan'], plan)
+        self.assertEqual(client.uploads, 1)
+
     def test_ready_deployment_returns_only_to_browser_gate(self):
         client = FakeClient(states=('BUILDING', 'READY'))
         result = self.execute(client)
