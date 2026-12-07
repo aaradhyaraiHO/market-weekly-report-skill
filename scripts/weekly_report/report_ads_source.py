@@ -15,9 +15,10 @@ from report_source import TOKENS, CLAUSES, timestamp
 
 TABLE = 'headout-analytics.analytics_reporting.ads_campaign_stats'
 ENV = 'REPORT_ADS_CONTEXT'
-# Exact view definition verified against Omni on November 29 and re-read on
-# November 30. A formula/view-definition change needs a separate review.
-VIEW_SHA256 = 'a2046366b0db8da10fe077b2bcb9523033cdd3e9e776f49825579a64ce84678c'
+# Reviewed 2026-12-07: campaign_target_ce_label_latest is additive.
+# All four underlying schemas and all paid operands matched across W0/W-1
+# and their weekday-aligned LY windows. Any later SQL drift still blocks.
+VIEW_SHA256 = '1cde4edb7023cf95126d09e46f13c1ad89c0105e1bed869c2bce8323dd7633a1'
 DEPENDENCIES = (
     'headout-analytics.analytics_reporting.meta_ads_campaign_stats',
     'headout-analytics.analytics_reporting.google_ads_campaign_stats',
